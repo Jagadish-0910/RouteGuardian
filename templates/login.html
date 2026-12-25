@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}Login — RouteGuardian{% endblock %}
+{% block content %}
+<div style="width: 100%; max-width: 460px; margin: 3.5rem auto 0;">
+    <h1 class="system-title">🚦 RouteGuardian</h1>
+    <div class="system-subtitle" style="margin-bottom: 1.75rem;">
+        Dakshina Kannada Real-Time Safe Routing &amp; AI Traffic Control System
+    </div>
+
+    <div class="neon-card">
+        <h2 style="text-align: center; margin-bottom: 1.35rem; color: #fff; font-size: 1.25rem;">🔐 Sign In to System</h2>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, msg in messages %}
+                    <div class="alert-banner alert-{{ 'success' if category == 'success' else 'error' }}">{{ msg }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+        <form action="{{ url_for('login') }}" method="POST">
+            <div class="form-group">
+                <label>Username</label>
+                <input type="text" name="username" class="input-ctrl" required placeholder="Enter username">
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <div class="password-wrapper">
+                    <input type="password" name="password" class="input-ctrl" required placeholder="Enter password">
+                    <span class="toggle-eye">👁️</span>
+                </div>
+            </div>
+            <button type="submit" class="btn-glow" style="margin-top: 0.4rem;">Launch RouteGuardian</button>
+        </form>
+        <div class="switch-auth">New user? <a href="{{ url_for('signup') }}">Create Account</a></div>
+    </div>
+</div>
+{% endblock %}

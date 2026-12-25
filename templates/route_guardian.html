@@ -1,0 +1,411 @@
+{% extends 'base.html' %}
+{% block title %}Safe Route Map — Dakshina Kannada | RouteGuardian{% endblock %}
+{% block content %}
+<div class="wide-container">
+    <div class="module-header" style="margin-bottom: 1rem;">
+        <div>
+            <h2 style="font-size: 1.55rem; font-weight: 800;">🗺️ Dakshina Kannada Safe &amp; Optimal Route Planner</h2>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.2rem;">
+                Real-time ML corridor risk scoring across 50 Dakshina Kannada junctions (NH-66, NH-75, NH-169, NH-73) with live hazard avoidance.
+            </p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="badge badge-cyan" style="cursor:pointer;" onclick="applyPreset('Statebank', 'BC Road')">Statebank → BC Road</button>
+            <button type="button" class="badge badge-cyan" style="cursor:pointer;" onclick="applyPreset('Ullal', 'Surathkal')">Ullal → Surathkal</button>
+            <button type="button" class="badge badge-cyan" style="cursor:pointer;" onclick="applyPreset('Mangaluru', 'Moodbidri')">Mangaluru → Moodbidri</button>
+            <button type="button" class="badge badge-cyan" style="cursor:pointer;" onclick="applyPreset('Pumpwell', 'Dharmasthala')">Pumpwell → Dharmasthala</button>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, msg in messages %}
+                <div class="alert-banner alert-{{ 'success' if 'success' in category else 'error' }}">{{ msg }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="rg-grid">
+        <!-- Left Control & Results Column -->
+        <div style="display: flex; flex-direction: column; gap: 1rem;">
+            <div class="neon-card">
+                <h3 style="font-size: 1rem; color: #fff; margin-bottom: 0.9rem;">🧭 Plan Your Dakshina Kannada Route</h3>
+                <div style="display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.5rem; align-items: end; margin-bottom: 0.85rem;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label>Origin (Dakshina Kannada)</label>
+                        <input type="text" id="rg_origin" list="dk-city-list" class="input-ctrl" value="Statebank" placeholder="Start location">
+                    </div>
+                    <button type="button" onclick="swapLocations()" title="Swap Origin & Destination"
+                        style="background: #070b18; border: 1px solid #334155; color: var(--neon-cyan); border-radius: 8px; padding: 0.62rem 0.65rem; cursor: pointer; font-weight: 700;">⇄</button>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label>Destination (Dakshina Kannada)</label>
+                        <input type="text" id="rg_dest" list="dk-city-list" class="input-ctrl" value="BC Road" placeholder="End location">
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.6rem; margin-bottom: 1rem;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label>Weather</label>
+                        <select id="rg_weather" class="input-ctrl">
+                            <option value="Sunny" {% if ctx['weather']=='Sunny' %}selected{% endif %}>☀️ Sunny</option>
+                            <option value="Rainy" {% if ctx['weather']=='Rainy' %}selected{% endif %}>🌧️ Rainy</option>
+                            <option value="Foggy" {% if ctx['weather']=='Foggy' %}selected{% endif %}>🌫️ Foggy</option>
+                            <option value="Stormy" {% if ctx['weather']=='Stormy' %}selected{% endif %}>⛈️ Stormy</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label>Time</label>
+                        <select id="rg_time" class="input-ctrl">
+                            <option value="Morning" {% if ctx['time_period']=='Morning' %}selected{% endif %}>Morning</option>
+                            <option value="Afternoon" {% if ctx['time_period']=='Afternoon' %}selected{% endif %}>Afternoon</option>
+                            <option value="Evening" {% if ctx['time_period']=='Evening' %}selected{% endif %}>Evening</option>
+                            <option value="Night" {% if ctx['time_period']=='Night' %}selected{% endif %}>Night</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label>Vehicle</label>
+                        <select id="rg_vehicle" class="input-ctrl">
+                            <option value="Car">🚗 Car</option>
+                            <option value="Two-Wheeler">🏍️ Two-Wheeler</option>
+                            <option value="Heavy / Bus">🚌 Heavy / Bus</option>
+                            <option value="Ambulance">🚑 Emergency</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button type="button" id="find_routes_btn" onclick="calculateRoutes()" class="btn-glow">
+                    🛡️ Find Safe &amp; Optimal Routes
+                </button>
+                <div id="route_error_box" class="err-text" style="margin-top: 0.6rem;"></div>
+            </div>
+
+            <!-- Route Comparison Output -->
+            <div class="neon-card" id="route_results_card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                    <h3 style="font-size: 0.98rem; color: #fff;">🛣️ AI Route Options</h3>
+                    <span id="route_context_tag" class="badge badge-cyan">Live Scoring</span>
+                </div>
+                <div id="route_cards_container">
+                    <p style="color: var(--text-muted); font-size: 0.85rem;">Calculating safest &amp; optimal corridors...</p>
+                </div>
+
+                <div id="ai_advisory_box" style="display: none; margin-top: 0.9rem; padding: 0.85rem; border-radius: 10px; background: rgba(0, 242, 254, 0.06); border: 1px solid rgba(0, 242, 254, 0.25);">
+                    <div style="font-size: 0.8rem; font-weight: 700; color: var(--neon-cyan); margin-bottom: 0.35rem;">🤖 AI Dynamic Route Advisory</div>
+                    <ul id="ai_advisory_list" class="structured-points" style="margin-top: 0.25rem;"></ul>
+                </div>
+            </div>
+
+            <!-- Quick Live Hazard Reporting -->
+            <div class="neon-card">
+                <h3 style="font-size: 0.95rem; color: #fff; margin-bottom: 0.75rem;">📢 Report Live Road Hazard (Updates Routes Instantly)</h3>
+                <form action="{{ url_for('create_alert_route') }}" method="POST">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 0.65rem;">
+                        <input type="text" name="city" list="dk-city-list" class="input-ctrl" required placeholder="Dakshina Kannada Location (e.g. Pumpwell)">
+                        <select name="alert_type" class="input-ctrl" required>
+                            <option value="Accident">💥 Accident</option>
+                            <option value="Waterlogging">🌊 Waterlogging</option>
+                            <option value="Heavy Congestion">🚦 Heavy Congestion</option>
+                            <option value="Landslide / Tree Fall">🌳 Tree Fall / Slide</option>
+                            <option value="Roadblock">🚧 Roadblock</option>
+                        </select>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 130px 1fr; gap: 0.6rem; margin-bottom: 0.7rem;">
+                        <select name="severity" class="input-ctrl" required>
+                            <option value="Moderate">🟡 Moderate</option>
+                            <option value="Critical">🔴 Critical</option>
+                        </select>
+                        <input type="text" name="description" class="input-ctrl" placeholder="Short note (e.g. Left lane blocked near flyover)">
+                    </div>
+                    <button type="submit" class="btn-glow btn-pink" style="padding: 0.6rem;">Broadcast Live Hazard Alert</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Right Map & Active Alerts Column -->
+        <div style="display: flex; flex-direction: column; gap: 1rem;">
+            <div class="rg-map-panel">
+                <div class="rg-map-header">
+                    <div>
+                        <strong style="color: #fff; font-size: 0.95rem;">📍 Dakshina Kannada Live Safety Corridor Map</strong>
+                        <span style="color: var(--text-muted); font-size: 0.78rem; display: block;">Click any junction node to set Origin / Destination or inspect live risk.</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                        <div class="map-legend">
+                            <span class="legend-item"><span class="legend-dot" style="background:#10b981;"></span> Safe (&lt;7)</span>
+                            <span class="legend-item"><span class="legend-dot" style="background:#f59e0b;"></span> Caution (7–12.9)</span>
+                            <span class="legend-item"><span class="legend-dot" style="background:#ff2e63;"></span> Critical (13+)</span>
+                            <span class="legend-item"><span class="legend-dot" style="background:#00f2fe;"></span> Active Route</span>
+                        </div>
+                        <button type="button" id="map_theme_btn" class="popup-mini-btn" onclick="toggleMapTheme()">🗺️ Street View</button>
+                    </div>
+                </div>
+                <div id="dk_route_map" class="dark-tiles"></div>
+            </div>
+
+            <!-- Active Real-Time Alerts Strip -->
+            <div class="neon-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                    <h3 style="font-size: 0.98rem; color: #fff;">🚨 Active Dakshina Kannada Road Alerts ({{ active_alerts|length }})</h3>
+                    <span style="font-size: 0.76rem; color: var(--text-muted);">Penalized automatically by AI router</span>
+                </div>
+                {% if active_alerts %}
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.75rem;">
+                    {% for al in active_alerts %}
+                    <div style="background: #080d1d; border: 1px solid {% if al['severity']=='Critical' %}rgba(255,46,99,0.5){% else %}rgba(245,158,11,0.4){% endif %}; border-radius: 10px; padding: 0.8rem;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                            <strong style="color: #fff; font-size: 0.9rem;">📍 {{ al['city'] }}</strong>
+                            <span class="badge badge-{{ 'red' if al['severity']=='Critical' else 'amber' }}">{{ al['severity'] }} · {{ al['alert_type'] }}</span>
+                        </div>
+                        <p style="font-size: 0.8rem; color: #cbd5e1; margin-bottom: 0.45rem;">{{ al['description'] }}</p>
+                        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; color: var(--text-muted);">
+                            <span>By {{ al['reported_by'] }} · {{ al['created_at'] }}</span>
+                            <form action="{{ url_for('resolve_alert_route', alert_id=al['id']) }}" method="POST" style="display:inline;">
+                                <button type="submit" style="background:none; border:none; color:#34d399; cursor:pointer; font-weight:700; font-size:0.74rem;">✔ Mark Cleared</button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p style="color: #34d399; font-size: 0.86rem;">✔ All Dakshina Kannada corridors are currently clear of reported live incidents.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const dkBounds = JSON.parse('{{ dk_bounds|tojson }}');
+    const dkNodes = JSON.parse('{{ nodes_payload|tojson }}');
+    const dkEdges = JSON.parse('{{ edges_payload|tojson }}');
+    const activeAlerts = JSON.parse('{{ active_alerts|tojson }}');
+
+    const alertCities = new Set(activeAlerts.map(a => a.city));
+
+    // Initialize Leaflet map restricted cleanly to Dakshina Kannada
+    const map = L.map('dk_route_map', {
+        center: [dkBounds.center_lat, dkBounds.center_lon],
+        zoom: 11,
+        minZoom: 10,
+        maxZoom: 15,
+        maxBounds: [
+            [dkBounds.min_lat - 0.08, dkBounds.min_lon - 0.08],
+            [dkBounds.max_lat + 0.08, dkBounds.max_lon + 0.08]
+        ]
+    });
+
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors · Dakshina Kannada',
+        maxZoom: 18
+    }).addTo(map);
+
+    function toggleMapTheme() {
+        const el = document.getElementById('dk_route_map');
+        const btn = document.getElementById('map_theme_btn');
+        const isDark = el.classList.toggle('dark-tiles');
+        btn.textContent = isDark ? '🗺️ Street View' : '🌙 Dark Map';
+    }
+
+    // Draw subtle DK highway network skeleton
+    const baseNetworkGroup = L.layerGroup().addTo(map);
+    dkEdges.forEach(edge => {
+        L.polyline(edge.coords, {
+            color: '#334155',
+            weight: edge.road_type === 'National Highway' ? 2.4 : 1.5,
+            opacity: 0.55
+        }).addTo(baseNetworkGroup);
+    });
+
+    const tierColor = (tier) => tier === 'red' ? '#ff2e63' : (tier === 'amber' ? '#f59e0b' : '#10b981');
+
+    // Draw all 50 DK junction risk markers
+    const nodesGroup = L.layerGroup().addTo(map);
+    dkNodes.forEach(node => {
+        const hasAlert = alertCities.has(node.name);
+        const color = tierColor(node.tier);
+        const marker = L.circleMarker([node.lat, node.lon], {
+            radius: hasAlert ? 8 : (node.tier === 'red' ? 7 : 5.5),
+            color: hasAlert ? '#ffffff' : color,
+            weight: hasAlert ? 2.2 : 1.4,
+            fillColor: color,
+            fillOpacity: 0.85
+        }).addTo(nodesGroup);
+
+        const badgeClass = node.tier === 'red' ? 'badge-red' : (node.tier === 'amber' ? 'badge-amber' : 'badge-green');
+        const alertText = hasAlert ? '<div style="color:#fb7185; font-weight:700; margin-top:4px;">⚠️ Active Live Alert Here</div>' : '';
+        marker.bindPopup(`
+            <div style="min-width:190px;">
+                <div style="font-weight:800; font-size:0.95rem; color:#00f2fe;">${node.name}</div>
+                <div style="font-size:0.75rem; color:#94a3b8; margin-bottom:4px;">${node.taluk} · ${node.highway}</div>
+                <span class="badge ${badgeClass}">Risk Score: ${node.score} / 20</span>
+                ${alertText}
+                <div class="popup-btn-row">
+                    <button class="popup-mini-btn" onclick="setOrigin('${node.name}')">Set Origin</button>
+                    <button class="popup-mini-btn" onclick="setDest('${node.name}')">Set Dest</button>
+                </div>
+            </div>
+        `);
+    });
+
+    const activeRouteLayer = L.layerGroup().addTo(map);
+    let currentRouteResponse = null;
+
+    function setOrigin(name) {
+        document.getElementById('rg_origin').value = name;
+        map.closePopup();
+    }
+
+    function setDest(name) {
+        document.getElementById('rg_dest').value = name;
+        map.closePopup();
+        calculateRoutes();
+    }
+
+    function swapLocations() {
+        const o = document.getElementById('rg_origin');
+        const d = document.getElementById('rg_dest');
+        const tmp = o.value;
+        o.value = d.value;
+        d.value = tmp;
+        calculateRoutes();
+    }
+
+    function applyPreset(orig, dest) {
+        document.getElementById('rg_origin').value = orig;
+        document.getElementById('rg_dest').value = dest;
+        calculateRoutes();
+    }
+
+    function drawRouteOnMap(route) {
+        activeRouteLayer.clearLayers();
+        if (!route || !route.segments) return;
+
+        const latLngs = [];
+        route.segments.forEach(seg => {
+            const segColor = route.id === 'safest' ? '#10b981' : (route.id === 'optimal' ? '#00f2fe' : tierColor(seg.tier));
+            // Outer glow
+            L.polyline([seg.from_coords, seg.to_coords], {
+                color: segColor,
+                weight: 9,
+                opacity: 0.25
+            }).addTo(activeRouteLayer);
+
+            // Core risk-colored line
+            const line = L.polyline([seg.from_coords, seg.to_coords], {
+                color: tierColor(seg.tier),
+                weight: 5,
+                opacity: 0.95
+            }).addTo(activeRouteLayer);
+
+            line.bindTooltip(`<b>${seg.from} → ${seg.to}</b><br>${seg.highway} · ${seg.dist_km} km<br>Segment Risk: <b>${seg.risk_score}/20</b>`);
+            latLngs.push(seg.from_coords, seg.to_coords);
+        });
+
+        // Origin & Destination pin markers
+        if (route.waypoints && route.waypoints.length > 0) {
+            const start = route.waypoints[0];
+            const end = route.waypoints[route.waypoints.length - 1];
+            L.circleMarker([start.lat, start.lon], { radius: 9, color: '#fff', weight: 2.5, fillColor: '#10b981', fillOpacity: 1 })
+                .bindTooltip(`🚩 Start: ${start.name}`, { permanent: false }).addTo(activeRouteLayer);
+            L.circleMarker([end.lat, end.lon], { radius: 9, color: '#fff', weight: 2.5, fillColor: '#00f2fe', fillOpacity: 1 })
+                .bindTooltip(`🏁 Destination: ${end.name}`, { permanent: false }).addTo(activeRouteLayer);
+        }
+
+        if (latLngs.length > 0) {
+            map.fitBounds(L.latLngBounds(latLngs), { padding: [45, 45] });
+        }
+    }
+
+    function selectRouteCard(routeId) {
+        if (!currentRouteResponse) return;
+        document.querySelectorAll('.route-card').forEach(el => {
+            el.classList.toggle('selected', el.dataset.routeId === routeId);
+        });
+        const chosen = currentRouteResponse.routes.find(r => r.id === routeId);
+        if (chosen) drawRouteOnMap(chosen);
+    }
+
+    async function calculateRoutes() {
+        const origin = document.getElementById('rg_origin').value.trim();
+        const destination = document.getElementById('rg_dest').value.trim();
+        const weather = document.getElementById('rg_weather').value;
+        const time_period = document.getElementById('rg_time').value;
+        const vehicle_type = document.getElementById('rg_vehicle').value;
+        const errBox = document.getElementById('route_error_box');
+        errBox.style.display = 'none';
+
+        try {
+            const resp = await fetch('/api/route-plan', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ origin, destination, weather, time_period, vehicle_type })
+            });
+            const data = await resp.json();
+            if (!resp.ok || data.error) {
+                errBox.textContent = data.error || 'Could not compute route.';
+                errBox.style.display = 'block';
+                return;
+            }
+
+            currentRouteResponse = data;
+            document.getElementById('route_context_tag').textContent = `${weather} · ${time_period} · ${vehicle_type}`;
+
+            const container = document.getElementById('route_cards_container');
+            container.innerHTML = '';
+
+            data.routes.forEach(r => {
+                const isRec = r.id === data.recommended_id;
+                const tierCls = r.tier === 'red' ? 'badge-red' : (r.tier === 'amber' ? 'badge-amber' : 'badge-green');
+                const tierLbl = r.tier === 'red' ? 'High Hazard' : (r.tier === 'amber' ? 'Moderate Caution' : 'Low Risk');
+
+                const chips = r.waypoints.map(wp => {
+                    const c = wp.tier === 'red' ? 'badge-red' : (wp.tier === 'amber' ? 'badge-amber' : 'badge-green');
+                    return `<span class="waypoint-chip ${c}">${wp.name} (${wp.risk_score})</span>`;
+                }).join('<span style="color:#64748b; font-size:0.75rem;">→</span>');
+
+                const card = document.createElement('div');
+                card.className = `route-card ${isRec ? 'selected' : ''}`;
+                card.dataset.routeId = r.id;
+                card.onclick = () => selectRouteCard(r.id);
+                card.innerHTML = `
+                    <div class="route-card-top">
+                        <strong style="color:${r.color}; font-size:0.93rem;">${r.badge} ${isRec ? '· Recommended' : ''}</strong>
+                        <span class="badge ${tierCls}">${tierLbl} (${r.avg_risk}/20)</span>
+                    </div>
+                    <div class="route-metrics">
+                        <span>📏 <b>${r.total_km} km</b></span>
+                        <span>⏱️ <b>${r.eta_min} min</b></span>
+                        <span>🔥 Peak: <b>${r.peak_risk}/20</b></span>
+                    </div>
+                    <div style="font-size:0.76rem; color:#94a3b8;">Via: ${r.highways.join(' · ')}</div>
+                    <div class="waypoint-strip">${chips}</div>
+                `;
+                container.appendChild(card);
+            });
+
+            const advBox = document.getElementById('ai_advisory_box');
+            const advList = document.getElementById('ai_advisory_list');
+            advList.innerHTML = '';
+            if (data.advisories && data.advisories.length > 0) {
+                data.advisories.forEach(txt => {
+                    const li = document.createElement('li');
+                    li.textContent = txt;
+                    advList.appendChild(li);
+                });
+                advBox.style.display = 'block';
+            } else {
+                advBox.style.display = 'none';
+            }
+
+            selectRouteCard(data.recommended_id);
+        } catch (err) {
+            errBox.textContent = 'Network error calculating Dakshina Kannada route.';
+            errBox.style.display = 'block';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        calculateRoutes();
+    });
+</script>
+{% endblock %}

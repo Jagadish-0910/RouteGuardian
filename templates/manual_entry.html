@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}Log Incident — RouteGuardian{% endblock %}
+{% block content %}
+<div class="wide-container" style="max-width: 720px; margin: 0 auto;">
+    <div class="module-header">
+        <div>
+            <h2 style="font-size: 1.5rem; font-weight: 800;">🚗 Manual Accident Record Entry</h2>
+            <p style="color: var(--text-muted); font-size: 0.84rem; margin-top: 0.25rem;">Log verified Dakshina Kannada crash telemetry and automatically retrain AI risk models.</p>
+        </div>
+        <a href="{{ url_for('dashboard') }}" class="back-link">← Back to Control Hub</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, msg in messages %}
+                <div class="alert-banner alert-{{ 'success' if 'success' in category else 'error' }}">{{ msg }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="neon-card">
+        <form id="manualEntryForm" action="{{ url_for('manual_entry') }}" method="POST">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label>Accident Date</label>
+                    <input type="date" name="date" class="input-ctrl" required value="2026-12-25">
+                </div>
+                <div class="form-group">
+                    <label>Time Period</label>
+                    <select name="time_period" class="input-ctrl" required>
+                        <option value="Morning">Morning</option>
+                        <option value="Afternoon">Afternoon</option>
+                        <option value="Evening">Evening</option>
+                        <option value="Night">Night</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label>Dakshina Kannada Location</label>
+                    <input type="text" name="city" id="city_name" list="dk-city-list" class="input-ctrl" required placeholder="e.g. Pumpwell, BC Road, Ullal (Dakshina Kannada)">
+                    <div id="city_err" class="err-text"></div>
+                </div>
+                <div class="form-group">
+                    <label>Primary Cause</label>
+                    <select name="cause" class="input-ctrl" required>
+                        <option value="Overspeeding">Overspeeding</option>
+                        <option value="Drunk Driving">Drunk Driving</option>
+                        <option value="Wrong Side Driving">Wrong Side Driving</option>
+                        <option value="Signal Violation">Signal Violation</option>
+                        <option value="Distracted Driving">Distracted Driving</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem;">
+                <div class="form-group">
+                    <label>Weather Condition</label>
+                    <select name="weather" class="input-ctrl" required>
+                        <option value="Sunny">Sunny</option>
+                        <option value="Rainy">Rainy</option>
+                        <option value="Foggy">Foggy</option>
+                        <option value="Stormy">Stormy</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Vehicles Involved</label>
+                    <input type="number" name="vehicles" class="input-ctrl" min="1" value="2" required>
+                </div>
+                <div class="form-group">
+                    <label>Casualties</label>
+                    <input type="number" name="casualties" class="input-ctrl" min="0" value="0" required>
+                </div>
+            </div>
+
+            <button type="submit" class="btn-glow" style="margin-top: 0.4rem;">Save Record &amp; Retrain AI Model</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

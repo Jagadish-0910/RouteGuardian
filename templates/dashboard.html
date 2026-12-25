@@ -1,0 +1,249 @@
+{% extends 'base.html' %}
+{% block title %}Traffic Control Hub — RouteGuardian{% endblock %}
+{% block content %}
+<div class="wide-container">
+    <div class="module-header" style="margin-bottom: 1.15rem;">
+        <div>
+            <h2 style="font-size: 1.55rem; font-weight: 800;">🚓 Dakshina Kannada Traffic Control Command Hub</h2>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.2rem;">
+                Live AI patrol dispatch priorities, citizen/officer hazard feed, and verified district incident registry.
+            </p>
+        </div>
+        <div style="display: flex; gap: 0.6rem; align-items: center;">
+            <form action="{{ url_for('retrain_model_route') }}" method="POST" style="display:inline;">
+                <button type="submit" class="btn-glow btn-secondary" style="width: auto; padding: 0.5rem 1rem; font-size: 0.8rem;">🔄 Retrain AI Models</button>
+            </form>
+            <a href="{{ url_for('manual_entry') }}" class="btn-glow" style="width: auto; padding: 0.5rem 1rem; font-size: 0.8rem;">➕ Log Incident</a>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, msg in messages %}
+                <div class="alert-banner alert-{{ 'success' if 'success' in category else 'error' }}">{{ msg }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- KPI Strip -->
+    <div class="stats-bar">
+        <div class="stat-box"><h3>Total Dakshina Kannada Logs</h3><p style="color:var(--neon-cyan);">{{ stats['total'] }}</p></div>
+        <div class="stat-box"><h3>Monitored Nodes</h3><p style="color:var(--neon-blue);">{{ stats['cities'] }}</p></div>
+        <div class="stat-box"><h3>Critical Records</h3><p style="color:var(--neon-pink);">{{ stats['critical'] }}</p></div>
+        <div class="stat-box"><h3>Avg Risk Score</h3><p style="color:var(--neon-amber);">{{ "%.1f"|format(stats['avg_score']) }}/20</p></div>
+        <div class="stat-box"><h3>Active Live Alerts</h3><p style="color:{% if stats['active_alerts'] > 0 %}var(--neon-pink){% else %}var(--neon-green){% endif %};">{{ stats['active_alerts'] }}</p></div>
+        <div class="stat-box"><h3>ML CV Accuracy</h3><p style="color:var(--neon-green);">{{ stats['cv_accuracy'] }}%</p></div>
+    </div>
+
+    <!-- Command Intelligence Row: Patrol Queue + Live Hazard Feed -->
+    <div class="command-grid">
+        <div class="neon-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.9rem;">
+                <h3 style="font-size: 1rem; color: #fff;">🎯 AI Live Patrol &amp; Interceptor Dispatch Queue</h3>
+                {% if live_ctx %}
+                <span class="badge badge-cyan">{{ live_ctx['weather'] }} · {{ live_ctx['time_period'] }}</span>
+                {% endif %}
+            </div>
+            {% for p in patrol_queue %}
+            <div class="patrol-row">
+                <div>
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <strong style="color: #fff; font-size: 0.92rem;">{{ loop.index }}. {{ p['city'] }}</strong>
+                        <span style="color: var(--text-muted); font-size: 0.75rem;">{{ p['highway'] }} · {{ p['taluk'] }}</span>
+                    </div>
+                    <div style="font-size: 0.78rem; color: #cbd5e1; margin-top: 0.25rem;">
+                        Action: <strong style="color: var(--neon-cyan);">{{ p['action'] }}</strong> · Top Threat: {{ p['top_cause'] }} ({{ p['incidents'] }} logs)
+                    </div>
+                    {% if p['active_alerts'] %}
+                    <div style="font-size: 0.74rem; color: #fb7185; margin-top: 0.2rem;">⚠️ Active Alert: {{ p['active_alerts']|join(', ') }}</div>
+                    {% endif %}
+                </div>
+                <span class="badge badge-{{ p['tier'] }}">{{ p['score'] }}/20</span>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="neon-card">
+            <h3 style="font-size: 1rem; color: #fff; margin-bottom: 0.85rem;">📡 Live Road Alerts &amp; Hazard Control</h3>
+            <form action="{{ url_for('create_alert_route') }}" method="POST" style="margin-bottom: 1rem; padding-bottom: 0.9rem; border-bottom: 1px solid rgba(255,255,255,0.06);">
+                <div style="display: grid; grid-template-columns: 1fr 1fr 115px; gap: 0.5rem; margin-bottom: 0.5rem;">
+                    <input type="text" name="city" list="dk-city-list" class="input-ctrl" required placeholder="Dakshina Kannada Location">
+                    <select name="alert_type" class="input-ctrl" required>
+                        <option value="Accident">Accident</option>
+                        <option value="Waterlogging">Waterlogging</option>
+                        <option value="Heavy Congestion">Heavy Congestion</option>
+                        <option value="Roadwork / Bottleneck">Roadwork / Bottleneck</option>
+                        <option value="Speed Enforcement">Speed Enforcement</option>
+                    </select>
+                    <select name="severity" class="input-ctrl" required>
+                        <option value="Moderate">Moderate</option>
+                        <option value="Critical">Critical</option>
+                    </select>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr auto; gap: 0.5rem;">
+                    <input type="text" name="description" class="input-ctrl" placeholder="Dispatch note for commuters & patrols">
+                    <button type="submit" class="btn-glow btn-pink" style="width: auto; padding: 0.6rem 1rem;">+ Broadcast</button>
+                </div>
+            </form>
+
+            <div style="max-height: 290px; overflow-y: auto;">
+                {% for al in all_alerts %}
+                <div class="patrol-row" style="opacity: {{ '1' if al['status']=='Active' else '0.55' }};">
+                    <div>
+                        <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+                            <strong style="color:#fff; font-size:0.86rem;">{{ al['city'] }}</strong>
+                            <span class="badge badge-{{ 'red' if al['severity']=='Critical' else 'amber' }}">{{ al['alert_type'] }}</span>
+                            <span class="badge badge-{{ 'cyan' if al['status']=='Active' else 'green' }}">{{ al['status'] }}</span>
+                        </div>
+                        <div style="font-size:0.76rem; color:#cbd5e1; margin-top:0.25rem;">{{ al['description'] }}</div>
+                        <div style="font-size:0.7rem; color:var(--text-muted); margin-top:0.15rem;">{{ al['reported_by'] }} · {{ al['created_at'] }}</div>
+                    </div>
+                    <div>
+                        {% if al['status'] == 'Active' %}
+                        <form action="{{ url_for('resolve_alert_route', alert_id=al['id']) }}" method="POST">
+                            <button type="submit" class="popup-mini-btn" style="color:#34d399; border-color:rgba(16,185,129,0.5);">Resolve</button>
+                        </form>
+                        {% else %}
+                        <form action="{{ url_for('reopen_alert_route', alert_id=al['id']) }}" method="POST">
+                            <button type="submit" class="popup-mini-btn">Reopen</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+                {% else %}
+                <p style="color: var(--text-muted); font-size: 0.85rem;">No live alerts logged yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Accident Records Registry -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+        <h3 style="font-size: 1.1rem; color: #fff;">📋 Verified Accident Telemetry Registry ({{ records|length }} shown)</h3>
+        <a href="{{ url_for('import_data') }}" class="back-link">📁 Bulk Import Excel</a>
+    </div>
+
+    <div class="filter-wrapper">
+        <form method="GET" action="{{ url_for('dashboard') }}" class="filter-grid">
+            <div>
+                <select name="city" class="input-ctrl" onchange="this.form.submit()">
+                    <option value="">All Dakshina Kannada Locations</option>
+                    {% for c in drop_filters['cities'] %}<option value="{{ c }}" {% if sel_filters['city'] == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <select name="cause" class="input-ctrl" onchange="this.form.submit()">
+                    <option value="">All Causes</option>
+                    {% for ca in drop_filters['causes'] %}<option value="{{ ca }}" {% if sel_filters['cause'] == ca %}selected{% endif %}>{{ ca }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <select name="time_period" class="input-ctrl" onchange="this.form.submit()">
+                    <option value="">All Time Periods</option>
+                    {% for tp in drop_filters['time_periods'] %}<option value="{{ tp }}" {% if sel_filters['time_period'] == tp %}selected{% endif %}>{{ tp }}</option>{% endfor %}
+                </select>
+            </div>
+        </form>
+    </div>
+
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Date</th>
+                    <th>Location</th>
+                    <th>Weather</th>
+                    <th>Time</th>
+                    <th>Cause</th>
+                    <th>Veh</th>
+                    <th>Cas</th>
+                    <th>Risk Level</th>
+                    <th>Score</th>
+                    <th style="text-align: center;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in records %}
+                <tr id="row-view-{{ r[0] }}">
+                    <td>#{{ r[0] }}</td>
+                    <td>{{ r[1] }}</td>
+                    <td><strong>{{ r[2] }}</strong></td>
+                    <td>{{ r[3] }}</td>
+                    <td>{{ r[4] }}</td>
+                    <td>{{ r[5] }}</td>
+                    <td>{{ r[6] }}</td>
+                    <td>{{ r[7] }}</td>
+                    <td>
+                        <span class="badge badge-{{ 'red' if r[8]=='Critical' else ('amber' if r[8]=='Moderate' else 'green') }}">{{ r[8] }}</span>
+                    </td>
+                    <td><strong>{{ r[9] }}</strong>/20</td>
+                    <td style="text-align: center; white-space: nowrap;">
+                        <button type="button" class="popup-mini-btn" onclick="toggleInlineEditor('{{ r[0] }}')">Modify</button>
+                        <form action="{{ url_for('delete_log', id=r[0]) }}" method="POST" style="display:inline;" onsubmit="return confirm('Remove accident record #{{ r[0] }}?');">
+                            <button type="submit" style="background:transparent; border:none; color:#fb7185; cursor:pointer; font-weight:700; font-size:0.76rem; margin-left:0.35rem;">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+
+                <tr id="row-edit-{{ r[0] }}" style="display: none; background: rgba(0, 242, 254, 0.05);">
+                    <form action="{{ url_for('update_log', id=r[0]) }}" method="POST">
+                        <td>#{{ r[0] }}</td>
+                        <td><input type="date" name="date" class="input-ctrl" style="padding: 0.3rem; font-size:0.78rem;" value="{{ r[1] }}" required></td>
+                        <td><input type="text" name="city" list="dk-city-list" class="input-ctrl" style="padding: 0.3rem; font-size:0.78rem;" value="{{ r[2] }}" required></td>
+                        <td>
+                            <select name="weather" class="input-ctrl" style="padding: 0.3rem; font-size:0.78rem;">
+                                <option value="Sunny" {% if r[3]=='Sunny' %}selected{% endif %}>Sunny</option>
+                                <option value="Rainy" {% if r[3]=='Rainy' %}selected{% endif %}>Rainy</option>
+                                <option value="Foggy" {% if r[3]=='Foggy' %}selected{% endif %}>Foggy</option>
+                                <option value="Stormy" {% if r[3]=='Stormy' %}selected{% endif %}>Stormy</option>
+                            </select>
+                        </td>
+                        <td>
+                            <select name="time_period" class="input-ctrl" style="padding: 0.3rem; font-size:0.78rem;">
+                                <option value="Morning" {% if r[4]=='Morning' %}selected{% endif %}>Morning</option>
+                                <option value="Afternoon" {% if r[4]=='Afternoon' %}selected{% endif %}>Afternoon</option>
+                                <option value="Evening" {% if r[4]=='Evening' %}selected{% endif %}>Evening</option>
+                                <option value="Night" {% if r[4]=='Night' %}selected{% endif %}>Night</option>
+                            </select>
+                        </td>
+                        <td>
+                            <select name="cause" class="input-ctrl" style="padding: 0.3rem; font-size:0.78rem;">
+                                <option value="Overspeeding" {% if r[5]=='Overspeeding' %}selected{% endif %}>Overspeeding</option>
+                                <option value="Drunk Driving" {% if r[5]=='Drunk Driving' %}selected{% endif %}>Drunk Driving</option>
+                                <option value="Wrong Side Driving" {% if r[5]=='Wrong Side Driving' %}selected{% endif %}>Wrong Side Driving</option>
+                                <option value="Signal Violation" {% if r[5]=='Signal Violation' %}selected{% endif %}>Signal Violation</option>
+                                <option value="Distracted Driving" {% if r[5]=='Distracted Driving' %}selected{% endif %}>Distracted Driving</option>
+                            </select>
+                        </td>
+                        <td><input type="number" name="vehicles" class="input-ctrl" style="padding: 0.3rem; font-size:0.78rem; width:56px;" value="{{ r[6] }}" min="1" required></td>
+                        <td><input type="number" name="casualties" class="input-ctrl" style="padding: 0.3rem; font-size:0.78rem; width:56px;" value="{{ r[7] }}" min="0" required></td>
+                        <td colspan="2" style="color: var(--text-muted); font-size: 0.74rem; text-align: center;">Auto scored</td>
+                        <td style="text-align: center; white-space: nowrap;">
+                            <button type="submit" class="popup-mini-btn" style="color:#34d399; border-color:rgba(16,185,129,0.5);">Save</button>
+                            <button type="button" style="background:transparent; border:none; color:var(--text-muted); cursor:pointer; font-size:0.76rem; margin-left:0.35rem;" onclick="toggleInlineEditor('{{ r[0] }}')">Cancel</button>
+                        </td>
+                    </form>
+                </tr>
+                {% else %}
+                <tr><td colspan="11" style="text-align:center; color:var(--text-muted); padding:2rem;">No logs found matching filter criteria.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    function toggleInlineEditor(rowId) {
+        const viewRow = document.getElementById('row-view-' + rowId);
+        const editRow = document.getElementById('row-edit-' + rowId);
+        if (viewRow.style.display === 'none') {
+            viewRow.style.display = '';
+            editRow.style.display = 'none';
+        } else {
+            viewRow.style.display = 'none';
+            editRow.style.display = '';
+        }
+    }
+</script>
+{% endblock %}

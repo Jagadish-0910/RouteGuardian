@@ -1,0 +1,205 @@
+{% extends 'base.html' %}
+{% block title %}Dakshina Kannada Analytics &amp; Hotspot Map — RouteGuardian{% endblock %}
+{% block content %}
+<div class="wide-container">
+    <div class="module-header" style="margin-bottom: 1.25rem;">
+        <div>
+            <h2 style="font-size: 1.55rem; font-weight: 800;">📊 Dakshina Kannada Crash Analytics &amp; Spatial Hotspots</h2>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.2rem;">
+                Verified 50-node Dakshina Kannada geographic distribution, causal patterns, and ML feature importance diagnostics.
+            </p>
+        </div>
+        <a href="{{ url_for('route_guardian') }}" class="back-link">🗺️ Go to Safe Route Map</a>
+    </div>
+
+    <div class="charts-matrix">
+        <div class="charts-row-twin">
+            <div class="chart-holder">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem;">
+                    <div class="chart-title">📊 1. Top 10 Dakshina Kannada Hotspot Locations</div>
+                    <button class="popup-mini-btn expand-btn" data-target="hotspot">Expand</button>
+                </div>
+                <div id="hotspot_chart"></div>
+            </div>
+
+            <div class="chart-holder">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem;">
+                    <div class="chart-title">🗺️ 2. Dakshina Kannada Verified Hotspot Map</div>
+                    <span class="map-legend">
+                        <span class="legend-item"><span class="legend-dot" style="background:#10b981;"></span>Low</span>
+                        <span class="legend-item"><span class="legend-dot" style="background:#f59e0b;"></span>Mod</span>
+                        <span class="legend-item"><span class="legend-dot" style="background:#ff2e63;"></span>Crit</span>
+                    </span>
+                </div>
+                <div id="dk_analysis_map" class="dark-tiles" style="height: 360px; border-radius: 10px; overflow: hidden;"></div>
+            </div>
+        </div>
+
+        <div class="charts-row-twin">
+            <div class="chart-holder">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem;">
+                    <div class="chart-title">🍩 3. Primary Accident Causes</div>
+                    <button class="popup-mini-btn expand-btn" data-target="cause">Expand</button>
+                </div>
+                <div id="cause_chart"></div>
+            </div>
+            <div class="chart-holder">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem;">
+                    <div class="chart-title">🌦️ 4. Weather Condition Impact</div>
+                    <button class="popup-mini-btn expand-btn" data-target="weather">Expand</button>
+                </div>
+                <div id="weather_chart"></div>
+            </div>
+        </div>
+
+        <div class="charts-row-twin">
+            <div class="chart-holder">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem;">
+                    <div class="chart-title">📈 5. Time Period Crash Trajectory</div>
+                    <button class="popup-mini-btn expand-btn" data-target="temporal">Expand</button>
+                </div>
+                <div id="temporal_chart"></div>
+            </div>
+            <div class="chart-holder">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem;">
+                    <div class="chart-title">🤖 6. AI Model Feature Importances (%)</div>
+                    <button class="popup-mini-btn expand-btn" data-target="importance">Expand</button>
+                </div>
+                <div id="importance_chart"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="visual_lightbox" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(6, 9, 19, 0.97); z-index: 9999; padding: 2rem; flex-direction: column;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; width: 100%;">
+        <h2 id="lightbox_title" style="color: #fff; font-size: 1.3rem;">Expanded View</h2>
+        <button id="close_lightbox_btn" class="btn-glow btn-pink" style="width: auto; padding: 0.45rem 1.25rem;">Close</button>
+    </div>
+    <div id="lightbox_canvas" style="width: 100%; flex: 1; border-radius: 12px; border: 1px solid var(--card-border);"></div>
+</div>
+
+<script>
+    const dkBounds = JSON.parse('{{ dk_bounds|tojson }}');
+    const mapPoints = JSON.parse('{{ map_points|tojson }}');
+
+    // Initialize Leaflet DK Spatial Hotspot Map
+    const aMap = L.map('dk_analysis_map', {
+        center: [dkBounds.center_lat, dkBounds.center_lon],
+        zoom: 10,
+        minZoom: 9,
+        maxZoom: 15,
+        maxBounds: [
+            [dkBounds.min_lat - 0.1, dkBounds.min_lon - 0.1],
+            [dkBounds.max_lat + 0.1, dkBounds.max_lon + 0.1]
+        ]
+    });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors · Dakshina Kannada',
+        maxZoom: 18
+    }).addTo(aMap);
+
+    const tierHex = (t) => t === 'red' ? '#ff2e63' : (t === 'amber' ? '#f59e0b' : '#10b981');
+    mapPoints.forEach(pt => {
+        const radius = Math.min(18, Math.max(6, 4 + pt.count * 0.75));
+        const col = tierHex(pt.tier);
+        L.circleMarker([pt.lat, pt.lon], {
+            radius,
+            color: col,
+            weight: 1.5,
+            fillColor: col,
+            fillOpacity: 0.55
+        }).bindPopup(`
+            <strong>${pt.name}</strong> (${pt.taluk})<br>
+            Highway: ${pt.highway}<br>
+            Total Logs: <b>${pt.count}</b> · Critical: <b>${pt.critical}</b><br>
+            Casualties: <b>${pt.casualties}</b> · Avg Score: <b>${pt.avg_score}/20</b>
+        `).addTo(aMap);
+    });
+
+    const chartLayoutConfig = {
+        paper_bgcolor: 'rgba(0,0,0,0)',
+        plot_bgcolor: 'rgba(0,0,0,0)',
+        font: { color: '#94a3b8', family: 'Segoe UI' },
+        margin: { t: 15, r: 20, b: 45, l: 50 },
+        xaxis: { gridcolor: '#1a223d', zeroline: false },
+        yaxis: { gridcolor: '#1a223d', zeroline: false }
+    };
+
+    const hData = JSON.parse('{{ charts["hotspots"]|tojson }}');
+    const cData = JSON.parse('{{ charts["causes"]|tojson }}');
+    const wData = JSON.parse('{{ charts["weather"]|tojson }}');
+    const tData = JSON.parse('{{ charts["temporal"]|tojson }}');
+    const impData = JSON.parse('{{ charts["importances"]|tojson }}');
+
+    const impKeys = Object.keys(impData);
+    const impVals = Object.values(impData);
+
+    const chartDefinitions = {
+        hotspot: {
+            title: "1. Top 10 Dakshina Kannada Hotspot Locations",
+            traces: [{
+                x: hData.x, y: hData.y, type: 'bar',
+                marker: { color: hData.y, colorscale: [[0, '#38bdf8'], [1, '#ff2e63']] }
+            }],
+            layout: chartLayoutConfig,
+            elementId: 'hotspot_chart'
+        },
+        cause: {
+            title: "3. Primary Accident Causes",
+            traces: [{
+                labels: cData.labels, values: cData.values, type: 'pie', hole: 0.52,
+                marker: { colors: ['#38bdf8', '#00f2fe', '#10b981', '#f59e0b', '#ff2e63'] }
+            }],
+            layout: { ...chartLayoutConfig, showlegend: true },
+            elementId: 'cause_chart'
+        },
+        weather: {
+            title: "4. Weather Condition Impact",
+            traces: [{
+                x: wData.x, y: wData.y, type: 'bar',
+                marker: { color: ['#38bdf8', '#00f2fe', '#f59e0b', '#a855f7'] }
+            }],
+            layout: chartLayoutConfig,
+            elementId: 'weather_chart'
+        },
+        temporal: {
+            title: "5. Time Period Crash Trajectory",
+            traces: [{
+                x: tData.x, y: tData.y, type: 'scatter', mode: 'lines+markers',
+                line: { color: '#00f2fe', width: 3 }, marker: { size: 9, color: '#ff2e63' }
+            }],
+            layout: chartLayoutConfig,
+            elementId: 'temporal_chart'
+        },
+        importance: {
+            title: "6. AI Model Feature Importances (%)",
+            traces: [{
+                x: impVals, y: impKeys, type: 'bar', orientation: 'h',
+                marker: { color: '#10b981' }
+            }],
+            layout: { ...chartLayoutConfig, margin: { t: 15, r: 20, b: 40, l: 110 } },
+            elementId: 'importance_chart'
+        }
+    };
+
+    Object.keys(chartDefinitions).forEach(key => {
+        const cfg = chartDefinitions[key];
+        Plotly.newPlot(cfg.elementId, cfg.traces, cfg.layout, { responsive: true });
+    });
+
+    const lightboxModal = document.getElementById('visual_lightbox');
+    const lightboxTitle = document.getElementById('lightbox_title');
+    document.querySelectorAll('.expand-btn').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const cfg = chartDefinitions[this.dataset.target];
+            lightboxTitle.textContent = cfg.title;
+            lightboxModal.style.display = 'flex';
+            Plotly.newPlot('lightbox_canvas', cfg.traces, { ...cfg.layout, margin: { t: 35, r: 35, b: 55, l: 90 } }, { responsive: true });
+        });
+    });
+    document.getElementById('close_lightbox_btn').addEventListener('click', () => {
+        lightboxModal.style.display = 'none';
+    });
+</script>
+{% endblock %}

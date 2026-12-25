@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block title %}Import Dataset — RouteGuardian{% endblock %}
+{% block content %}
+<div class="wide-container" style="max-width: 600px; margin: 0 auto;">
+    <div class="module-header">
+        <div>
+            <h2 style="font-size: 1.5rem; font-weight: 800;">📁 Batch Excel Dataset Import</h2>
+            <p style="color: var(--text-muted); font-size: 0.84rem; margin-top: 0.25rem;">Ingest `.xlsx` crash sheets and automatically update ML risk predictors.</p>
+        </div>
+        <a href="{{ url_for('dashboard') }}" class="back-link">← Back to Control Hub</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, msg in messages %}
+                <div class="alert-banner alert-{{ 'success' if 'success' in category else 'error' }}">{{ msg }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="neon-card" style="border-style: dashed;">
+        <form action="{{ url_for('import_data') }}" method="POST" enctype="multipart/form-data">
+            <div class="form-group" style="text-align: center; padding: 1.25rem 0;">
+                <label style="font-size: 1rem; color: var(--neon-cyan); margin-bottom: 0.85rem;">Select Excel Workbook (.xlsx)</label>
+                <input type="file" name="excel_file" class="input-ctrl" accept=".xlsx" required style="padding: 1.35rem; border: 1px dashed #334155;">
+                <p style="color: var(--text-muted); font-size: 0.78rem; margin-top: 0.75rem;">
+                    Required columns: <code>date, city, weather, time_period, cause, vehicles, casualties</code>
+                </p>
+            </div>
+            <button type="submit" class="btn-glow">Parse, Score &amp; Retrain AI</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

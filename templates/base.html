@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}RouteGuardian — Dakshina Kannada Road Safety &amp; Route System{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        {% if session.get('user') %}
+        <header class="rg-navbar">
+            <a href="{{ url_for('route_guardian' if view_mode == 'commuter' else 'dashboard') }}" class="rg-brand">
+                <span>🚦 RouteGuardian</span>
+                <span class="rg-brand-sub">Dakshina Kannada</span>
+            </a>
+
+            <nav class="rg-nav-links">
+                <a href="{{ url_for('route_guardian') }}" class="rg-nav-link {% if request.endpoint == 'route_guardian' %}active{% endif %}">🗺️ Safe Route Map</a>
+                <a href="{{ url_for('dashboard') }}" class="rg-nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}">🚓 Traffic Control</a>
+                <a href="{{ url_for('prediction') }}" class="rg-nav-link {% if request.endpoint == 'prediction' %}active{% endif %}">🔮 AI Risk Predictor</a>
+                <a href="{{ url_for('analysis') }}" class="rg-nav-link {% if request.endpoint == 'analysis' %}active{% endif %}">📊 Dakshina Kannada Analytics</a>
+                <a href="{{ url_for('manual_entry') }}" class="rg-nav-link {% if request.endpoint == 'manual_entry' %}active{% endif %}">➕ Log Incident</a>
+                <a href="{{ url_for('import_data') }}" class="rg-nav-link {% if request.endpoint == 'import_data' %}active{% endif %}">📁 Import</a>
+            </nav>
+
+            <div class="rg-nav-right">
+                {% if live_ctx %}
+                <span class="live-pill" title="{{ live_ctx['weather_source'] }} ({{ live_ctx['timestamp'] }})">
+                    <span class="live-dot"></span>
+                    {{ live_ctx['weather'] }}{% if live_ctx['temp_c'] is not none %} · {{ live_ctx['temp_c'] }}°C{% endif %} · {{ live_ctx['time_period'] }}
+                </span>
+                {% endif %}
+
+                {% if active_alert_count > 0 %}
+                <span class="badge badge-red">⚠️ {{ active_alert_count }} Active Alert{{ 's' if active_alert_count != 1 else '' }}</span>
+                {% else %}
+                <span class="badge badge-green">✔ Corridors Clear</span>
+                {% endif %}
+
+                <div class="mode-switch" title="Switch interface perspective">
+                    <a href="{{ url_for('switch_mode', mode='commuter') }}" class="{% if view_mode == 'commuter' %}active-mode{% endif %}">Commuter</a>
+                    <a href="{{ url_for('switch_mode', mode='traffic_control') }}" class="{% if view_mode == 'traffic_control' %}active-mode{% endif %}">Traffic Police</a>
+                </div>
+
+                <a href="{{ url_for('logout') }}" class="logout-btn">Logout ({{ session['user'] }})</a>
+            </div>
+        </header>
+
+        <datalist id="dk-city-list">
+            {% for c in dk_cities %}
+            <option value="{{ c }}">
+            {% endfor %}
+        </datalist>
+        {% endif %}
+
+        <main class="page-shell">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
