@@ -1,0 +1,23 @@
+# Python environment & cache
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Runtime uploads, temporary files & environment secrets
+uploads/
+.env
+*.log
+*.pdf
+
+# Legacy instance snapshots & unrelated local scratch files (kept on disk, excluded from repo)
+instance/
+modules/scratch_4.py
+modules/food_order.db
+modules/voting3.db
