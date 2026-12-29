@@ -117,14 +117,17 @@
         `).addTo(aMap);
     });
 
-    const chartLayoutConfig = {
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(0,0,0,0)',
-        font: { color: '#94a3b8', family: 'Segoe UI' },
-        margin: { t: 15, r: 20, b: 45, l: 50 },
-        xaxis: { gridcolor: '#1a223d', zeroline: false },
-        yaxis: { gridcolor: '#1a223d', zeroline: false }
-    };
+    function makeBaseLayout(extra = {}) {
+        return {
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: '#94a3b8', family: 'Segoe UI' },
+            margin: { t: 15, r: 20, b: 45, l: 50, ...(extra.margin || {}) },
+            xaxis: { gridcolor: '#1a223d', zeroline: false, ...(extra.xaxis || {}) },
+            yaxis: { gridcolor: '#1a223d', zeroline: false, ...(extra.yaxis || {}) },
+            ...Object.fromEntries(Object.entries(extra).filter(([k]) => !['margin', 'xaxis', 'yaxis'].includes(k)))
+        };
+    }
 
     const hData = JSON.parse('{{ charts["hotspots"]|tojson }}');
     const cData = JSON.parse('{{ charts["causes"]|tojson }}');
@@ -132,8 +135,20 @@
     const tData = JSON.parse('{{ charts["temporal"]|tojson }}');
     const impData = JSON.parse('{{ charts["importances"]|tojson }}');
 
-    const impKeys = Object.keys(impData);
-    const impVals = Object.values(impData);
+    const featureLabelMap = {
+        time_enc: 'Time of Day',
+        weather_enc: 'Weather Condition',
+        city_crit_rate: 'Location Critical Rate',
+        city_avg_score: 'Location Avg Score',
+        month: 'Month / Season',
+        city_enc: 'Location Identity',
+        city_count: 'Crash Volume History',
+        is_monsoon: 'Monsoon Flag',
+        is_weekend: 'Weekend Flag'
+    };
+    const impSorted = Object.entries(impData).sort((a, b) => a[1] - b[1]);
+    const impKeys = impSorted.map(([k]) => featureLabelMap[k] || k);
+    const impVals = impSorted.map(([, v]) => v);
 
     const chartDefinitions = {
         hotspot: {
@@ -142,7 +157,7 @@
                 x: hData.x, y: hData.y, type: 'bar',
                 marker: { color: hData.y, colorscale: [[0, '#38bdf8'], [1, '#ff2e63']] }
             }],
-            layout: chartLayoutConfig,
+            layout: () => makeBaseLayout(),
             elementId: 'hotspot_chart'
         },
         cause: {
@@ -151,7 +166,7 @@
                 labels: cData.labels, values: cData.values, type: 'pie', hole: 0.52,
                 marker: { colors: ['#38bdf8', '#00f2fe', '#10b981', '#f59e0b', '#ff2e63'] }
             }],
-            layout: { ...chartLayoutConfig, showlegend: true },
+            layout: () => makeBaseLayout({ showlegend: true }),
             elementId: 'cause_chart'
         },
         weather: {
@@ -160,7 +175,7 @@
                 x: wData.x, y: wData.y, type: 'bar',
                 marker: { color: ['#38bdf8', '#00f2fe', '#f59e0b', '#a855f7'] }
             }],
-            layout: chartLayoutConfig,
+            layout: () => makeBaseLayout(),
             elementId: 'weather_chart'
         },
         temporal: {
@@ -169,23 +184,25 @@
                 x: tData.x, y: tData.y, type: 'scatter', mode: 'lines+markers',
                 line: { color: '#00f2fe', width: 3 }, marker: { size: 9, color: '#ff2e63' }
             }],
-            layout: chartLayoutConfig,
+            layout: () => makeBaseLayout(),
             elementId: 'temporal_chart'
         },
         importance: {
             title: "6. AI Model Feature Importances (%)",
             traces: [{
                 x: impVals, y: impKeys, type: 'bar', orientation: 'h',
-                marker: { color: '#10b981' }
+                marker: { color: '#10b981' },
+                text: impVals.map(v => v + '%'),
+                textposition: 'outside'
             }],
-            layout: { ...chartLayoutConfig, margin: { t: 15, r: 20, b: 40, l: 110 } },
+            layout: () => makeBaseLayout({ margin: { t: 15, r: 40, b: 40, l: 145 }, xaxis: { title: 'Importance (%)' } }),
             elementId: 'importance_chart'
         }
     };
 
     Object.keys(chartDefinitions).forEach(key => {
         const cfg = chartDefinitions[key];
-        Plotly.newPlot(cfg.elementId, cfg.traces, cfg.layout, { responsive: true });
+        Plotly.newPlot(cfg.elementId, cfg.traces, cfg.layout(), { responsive: true });
     });
 
     const lightboxModal = document.getElementById('visual_lightbox');
@@ -195,7 +212,7 @@
             const cfg = chartDefinitions[this.dataset.target];
             lightboxTitle.textContent = cfg.title;
             lightboxModal.style.display = 'flex';
-            Plotly.newPlot('lightbox_canvas', cfg.traces, { ...cfg.layout, margin: { t: 35, r: 35, b: 55, l: 90 } }, { responsive: true });
+            Plotly.newPlot('lightbox_canvas', cfg.traces, cfg.layout(), { responsive: true });
         });
     });
     document.getElementById('close_lightbox_btn').addEventListener('click', () => {
